@@ -5,6 +5,7 @@ const uuid = require('uuid');
 const fs = require('fs');
 const path = require('path');
 const DB = require('./database.js');
+const { peerProxy } = require('./peerProxy.js');
 
 const app = express();
 const authCookieName = 'token';
@@ -117,6 +118,81 @@ apiRouter.post('/stat', verifyAuth, async (req, res, next) => {
   }
 });
 
+apiRouter.get('/games', verifyAuth, async (_req, res, next) => {
+  try {
+    res.send(await DB.getWaitingGames());
+  } catch (error) {
+    next(error);
+  }
+});
+
+apiRouter.post('/games', verifyAuth, async (req, res, next) => {
+  try {
+    const name = req.body?.name?.trim();
+
+    if (!name || name.length > 80) {
+      return res.status(400).send({ msg: 'Game name must be 1–80 characters.' });
+    }
+
+    const game = {
+      id: uuid.v4(),
+      name,
+      hostPlayer: {
+        userName: req.user.email,
+        displayName: req.user.displayName,
+      },
+      otherPlayer: null,
+      status: 'waiting',
+      currentTurn: 'host',
+      mode: 'online',
+      boards: {
+        host: createEmptyBoard(),
+        guest: createEmptyBoard(),
+      },
+    };
+
+    await DB.addGame(game);
+    res.status(201).send(gameForPlayer(game, req.user.email));
+  } catch (error) {
+    next(error);
+  }
+});
+
+apiRouter.post('/games/:id/join', verifyAuth, async (req, res, next) => {
+  try {
+    const player = {
+      userName: req.user.email,
+      displayName: req.user.displayName,
+    };
+
+    const game = await DB.joinGame(req.params.id, player);
+
+    if (!game) {
+      return res.status(409).send({
+        msg: 'Game is unavailable, full, or belongs to you.',
+      });
+    }
+
+    res.send(gameForPlayer(game, req.user.email));
+  } catch (error) {
+    next(error);
+  }
+});
+
+apiRouter.get('/games/:id', verifyAuth, async (req, res, next) => {
+  try {
+    const game = await DB.getGame(req.params.id);
+    if (!game) return res.status(404).send({ msg: 'Game not found.' });
+
+    const view = gameForPlayer(game, req.user.email);
+    if (!view) return res.status(403).send({ msg: 'Not a player in this game.' });
+
+    res.send(view);
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Serve the built frontend through Express. Run `npm run build` first.
 app.use(express.static(frontendDir));
 app.use((req, res) => {
@@ -168,12 +244,53 @@ function setAuthCookie(res, token) {
   res.cookie(authCookieName, token, cookieOptions());
 }
 
+function createEmptyBoard() {
+  return Array.from({ length: 10 }, () =>
+    Array.from({ length: 10 }, () => ({
+      shipID: null,
+      shot: null,
+    })),
+  );
+}
+
+function gameForPlayer(game, email) {
+  const isHost = game.hostPlayer.userName === email;
+  const isGuest = game.otherPlayer?.userName === email;
+
+  if (!isHost && !isGuest) return null;
+
+  function visibleBoard(board, isOwnBoard) {
+    return board.map((row) =>
+      row.map((cell) => ({
+        shipID: isOwnBoard ? cell.shipID : null,
+        shot: cell.shot,
+      })),
+    );
+  }
+
+  return {
+    id: game.id,
+    name: game.name,
+    hostPlayer: game.hostPlayer,
+    otherPlayer: game.otherPlayer,
+    status: game.status,
+    currentTurn: game.currentTurn,
+    mode: game.mode,
+    boards: {
+      host: visibleBoard(game.boards.host, isHost),
+      guest: visibleBoard(game.boards.guest, isGuest),
+    },
+  };
+}
+
 async function start() {
   console.log('Starting Pokémon Battleship service...');
   await DB.connect();
-  app.listen(port, () => {
+  const httpService = app.listen(port, () => {
     console.log(`Listening on port ${port}`);
   });
+
+  peerProxy(httpService);
 }
 
 start().catch((error) => {

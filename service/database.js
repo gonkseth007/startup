@@ -5,10 +5,12 @@ const url = `mongodb+srv://${config.userName}:${config.password}@${config.hostna
 const client = new MongoClient(url);
 const db = client.db('pokemonBattleship');
 const userCollection = db.collection('user');
+const gameCollection = db.collection('game');
 
 async function connect() {
   await client.connect();
   await db.command({ ping: 1 });
+  await gameCollection.createIndex({ id: 1 }, { unique: true });
   console.log('Connect to database');
 }
 
@@ -60,6 +62,34 @@ async function getStats() {
   }));
 }
 
+function getWaitingGames() {
+  return gameCollection
+    .find(
+      { status: 'waiting' },
+      { projection: { _id: 0, id: 1, name: 1, hostPlayer: 1, status: 1 } }
+    )
+    .toArray();
+}
+
+function addGame(game) {
+  return gameCollection.insertOne(game);
+}
+
+async function joinGame(id, player) {
+  // The status condition prevents two people from joining the same open slot.
+  const result = await gameCollection.updateOne(
+    { id, status: 'waiting', 'hostPlayer.userName': { $ne: player.userName } },
+    { $set: { otherPlayer: player, status: 'in-progress' } }
+  );
+
+  if (result.matchedCount === 0) return null;
+  return getGame(id);
+}
+
+function getGame(id) {
+  return gameCollection.findOne({ id });
+}
+
 module.exports = {
   connect,
   getUser,
@@ -69,4 +99,8 @@ module.exports = {
   updateUserRemoveAuth,
   incrementStat,
   getStats,
+  getGame,
+  getWaitingGames,
+  addGame,
+  joinGame
 };
