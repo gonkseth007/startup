@@ -2,33 +2,13 @@ import React from 'react';
 import Button from 'react-bootstrap/Button';
 
 import './lobby.css';
-import { createGame, joinGame } from './game.js';
+import { createGame } from './game.js';
 import { initializeStats } from '../stats/stats.js';
 
-const columns = Array.from({ length: 10 }, (_, index) => index + 1);
-
 function Lobby(props) {
-    const [games, setGames] = React.useState(() => {
-        const storedGames = localStorage.getItem("games");
-
-        if (storedGames !== null) {
-            return JSON.parse(storedGames);
-        }
-
-        const defaults = [
-            createGame("My Dope Game!", {
-                userName: "agent007@gmail.com",
-                displayName: "Agent007",
-            }),
-            createGame("Coolio Game", {
-                userName: "coolguy123@gmail.com",
-                displayName: "Cool Guy",
-            }),
-        ];
-        
-        localStorage.setItem("games", JSON.stringify(defaults));
-        return defaults;
-    });
+    const [games, setGames] = React.useState([]);
+    const [error, setError] = React.useState('');
+    const [busy, setBusy] = React.useState(false);
     const [gameName, setGameName] = React.useState('');
     const [makeNewGame, setMakeNewGame] = React.useState(false);
 
@@ -36,31 +16,82 @@ function Lobby(props) {
     const displayName = localStorage.getItem("displayName");
     React.useEffect(() => { initializeStats();}, []);
 
-    function handleJoin(gameID) {
-        // const game = joinGame(game, { userName: userName, displayName: displayName });
-        const gameToJoin = games.find((game) => game.id === gameID);
-        if (!gameToJoin) return;
+    const refreshGames = React.useCallback(async () => {
+        const response = await fetch('/api/games');
+        if (!response.ok) throw new Error('Could not load games');
 
-        const joinedGame = joinGame(gameToJoin, { userName: userName, displayName: displayName });
-        setGames((previousGames) =>
-            previousGames.map((game) =>
-                game.id === gameID ? joinedGame : game
-            )
-        );
+        setGames(await response.json());
+    }, []);
 
-        props.onPlayGame(joinedGame);
+    React.useEffect(() => {
+        refreshGames().catch((err) => setError(err.message));
+
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+        function handleMessage(event) {
+            try {
+                const message = JSON.parse(event.data);
+                if (message.type === 'lobbyChanged') {
+                    refreshGames().catch((err) => setError(err.message));
+                }
+            } catch {
+                // Ignore messages that are not JSON.
+            }
+        }
+
+        socket.addEventListener('message', handleMessage);
+
+        return () => {
+            socket.removeEventListener('message', handleMessage);
+            socket.close();
+        };
+    }, [refreshGames]);
+
+    async function handleJoin(gameID) {
+        setError('');
+        setBusy(true);
+
+        try {
+            const response = await fetch(`/api/games/${encodeURIComponent(gameID)}/join`, {
+                method: 'POST',
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.msg || 'Could not join game');
+            }
+
+            props.onPlayGame(result);
+        } catch (err) {
+            setError(err.message);
+            refreshGames().catch(() => {});
+        } finally {
+            setBusy(false);
+        }
     }
 
-    function handleCreate(gameName) {
-        const newGame = createGame(gameName, {
-            userName: userName,
-            displayName: displayName
-        });
+    async function handleCreate(name) {
+        setError('');
+        setBusy(true);
 
-        const updatedGames = [...games, newGame];
-        setGames(updatedGames);
-        localStorage.setItem('games', JSON.stringify(updatedGames));
-        props.onPlayGame(newGame);
+        try {
+            const response = await fetch('/api/games', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name.trim() }),
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.msg || 'Could not create game');
+            }
+
+            props.onPlayGame(result);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setBusy(false);
+        }
     }
 
     function cancelNewGame() {
@@ -85,6 +116,7 @@ function Lobby(props) {
     return (
         <div>
             <h3 className="my-2">Available Games</h3>
+            {error && <p role="alert">{error}</p>}
             <table>
                 <thead>
                     <tr className="table-row-alt">
@@ -105,6 +137,7 @@ function Lobby(props) {
                             <Button
                                 variant="primary"
                                 onClick={() => handleJoin(game.id)}
+                                disabled={busy || game.hostPlayer.userName === userName}
                             >
                             Join
                             </Button>
@@ -123,7 +156,7 @@ function Lobby(props) {
             <div>
                 {makeNewGame === true && (
                     <div className="create-button-group">
-                        <Button variant='primary' onClick={() => handleCreate(gameName)}>Finish Creating Game</Button>
+                        <Button variant='primary' onClick={() => handleCreate(gameName)} disabled={busy || !gameName.trim()}>Finish Creating Game</Button>
                         <Button variant='primary' onClick={() => cancelNewGame()}>Cancel</Button>
                     </div>
                 )}

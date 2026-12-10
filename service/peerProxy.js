@@ -2,50 +2,15 @@ const { WebSocketServer, WebSocket } = require('ws');
 
 function peerProxy(httpServer) {
   // Create a websocket object
-  const socketServer = new WebSocketServer({ server: httpServer });
+  const socketServer = new WebSocketServer({
+    server: httpServer,
+    path: '/ws',
+  });
 
   socketServer.on('connection', (socket) => {
     socket.isAlive = true;
 
     socket.gameId = null; // null means this socket is in the lobby
-
-    socket.on('message', (data) => {
-      let message;
-
-      try {
-        message = JSON.parse(data.toString());
-      } catch {
-        return; // Ignore messages that aren't valid JSON
-      }
-
-      if (message.type === 'joinLobby') {
-        socket.gameId = null;
-        return;
-      }
-
-      if (message.type === 'joinGame') {
-        if (typeof message.gameId !== 'string' || !message.gameId) return;
-        socket.gameId = message.gameId;
-        return;
-      }
-
-      socketServer.clients.forEach((client) => {
-        if (client === socket || client.readyState !== WebSocket.OPEN) return;
-
-        if (message.type === 'lobbyChanged' && client.gameId === null) {
-          client.send(JSON.stringify(message));
-        }
-
-        if (
-          (message.type === 'gameMove' || message.type === 'gameMessage') &&
-          socket.gameId !== null &&
-          message.gameId === socket.gameId &&
-          client.gameId === socket.gameId
-        ) {
-          client.send(JSON.stringify(message));
-        }
-      });
-    });
 
     // Respond to pong messages by marking the connection alive
     socket.on('pong', () => {
@@ -62,6 +27,28 @@ function peerProxy(httpServer) {
       client.ping();
     });
   }, 10000);
+
+  function notifyLobby() {
+      const message = JSON.stringify({ type: 'lobbyChanged' });
+
+      socketServer.clients.forEach((client) => {
+          if (client.readyState === WebSocket.OPEN) {
+              client.send(message);
+          }
+      });
+  }
+
+  function notifyGame(gameId) {
+    const message = JSON.stringify({ type: 'gameChanged', gameId });
+
+    socketServer.clients.forEach((client) => {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(message);
+      }
+    });
+  }
+
+  return { notifyLobby, notifyGame };
 }
 
 module.exports = { peerProxy };

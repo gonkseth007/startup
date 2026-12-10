@@ -213,29 +213,6 @@ export function Game({playState, onSetupDone, onReturnToLobby }) {
         addTurnMessage(
             outcome === "win" ? "You won!" : `${opponentName} won!`
         );
-
-        recordPlayerResult(outcome);
-    }
-
-    async function saveStat(outcome) {
-        const response = await fetch('/api/stat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ outcome }),
-        });
-
-        if (!response.ok) {
-            throw new Error('Could not save game result (${response.status})');
-        }
-
-        return response.json();
-    }
-
-    function recordPlayerResult(outcome) {
-        saveStat(outcome).catch((error) => {
-            console.error(error);
-            // Show an error message to the player if you want.
-        });
     }
 
     function saveGame(updatedGame) {
