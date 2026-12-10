@@ -77,9 +77,9 @@ For this deliverable I did the following. I checked the box `[x]` and added a de
 
 For this deliverable I did the following. I checked the box `[x]` and added a description for things I completed.
 
-- [x] **Rented EC2 server** - I did not complete this part of the deliverable.
-- [x] **Leased domain name** - I did not complete this part of the deliverable.
-- [x] **Server accessible** from my domain: [https://battleshipcs260.click](https://battleshipcs260.click/) - I did not complete this part of the deliverable.
+- [x] **Rented EC2 server** - I did complete this part of the deliverable.
+- [x] **Leased domain name** - I did complete this part of the deliverable.
+- [x] **Server accessible** from my domain: [https://battleshipcs260.click](https://battleshipcs260.click/) - I did complete this part of the deliverable.
 
 ## 🚀 HTML deliverable
 
@@ -150,9 +150,9 @@ For this deliverable I did the following. I checked the box `[x]` and added a de
 
 For this deliverable I did the following. I checked the box `[x]` and added a description for things I completed.
 
-- [ ] I completed the prerequisites for this deliverable (Simon deployed, GitHub link, Git commits)
-- [ ] **Backend listens for WebSocket connection** - I did not complete this part of the deliverable.
-- [ ] **Frontend makes WebSocket connection** - I did not complete this part of the deliverable.
-- [ ] **Data sent over WebSocket connection** - I did not complete this part of the deliverable.
-- [ ] **WebSocket data displayed** - I did not complete this part of the deliverable.
-- [ ] **Application is fully functional** - I did not complete this part of the deliverable.
+- [X] I completed the prerequisites for this deliverable (Simon deployed, GitHub link, Git commits)
+- [X] **Backend listens for WebSocket connection** - I did complete this part of the deliverable.
+- [X] **Frontend makes WebSocket connection** - I did complete this part of the deliverable.
+- [X] **Data sent over WebSocket connection** - I did complete this part of the deliverable.
+- [X] **WebSocket data displayed** - I did complete this part of the deliverable.
+- [X] **Application is fully functional** - I did complete this part of the deliverable.
